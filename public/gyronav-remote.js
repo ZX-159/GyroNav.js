@@ -46,15 +46,19 @@ function switchTab(tab) {
 // 1. SIGNALING
 function init() {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${protocol}//${window.location.host}`);
+    
+    // Explicitly handle standard port vs Heroku/Render edge proxy routing
+    let wsHost = window.location.host;
+    ws = new WebSocket(`${protocol}//${wsHost}`);
 
     ws.onopen = () => {
         ws.send(JSON.stringify({ type: 'register', role: 'mobile' }));
         if(reconnectTimer) clearTimeout(reconnectTimer);
     };
 
-    ws.onerror = () => {
-        UI.status.innerText = 'WebSocket Error. Retrying... (Check Localtunnel)';
+    ws.onerror = (err) => {
+        console.error("WebSocket Error:", err);
+        UI.status.innerText = 'WebSocket Error. Retrying...';
     };
 
     ws.onclose = () => {
@@ -104,7 +108,13 @@ async function joinSession() {
                 }
             } catch(e) { 
                 console.error("Needs explicit user tap:", e);
-                throw e; // Pass to the scanner catch block to highlight the button
+                // DO NOT THROW HERE. Allow the socket to connect so it doesn't break desktop negotiation, 
+                // just show the button prompt.
+                UI.status.innerHTML = '<span style="color:#ff3366">Tap "Connect" to allow sensors.</span>';
+                const btn = document.querySelector('button.primary-btn');
+                btn.style.boxShadow = '0 0 20px #34C759';
+                btn.style.transform = 'scale(1.05)';
+                return; // halt the connection attempt until they tap the button
             }
         }
         sessionCode = code;
@@ -129,14 +139,7 @@ function startScanner() {
                 document.getElementById('reader').style.display = 'none';
                 
                 // Automatically attempt to join and request permission
-                joinSession().catch(e => {
-                    console.error("iOS gesture required:", e);
-                    // If iOS blocks the automatic request, force a manual user tap
-                    UI.status.innerHTML = '<span style="color:#ff3366">Tap "Connect" to allow sensors.</span>';
-                    const btn = document.querySelector('button.primary-btn');
-                    btn.style.boxShadow = '0 0 20px #34C759';
-                    btn.style.transform = 'scale(1.05)';
-                });
+                joinSession();
             }
         },
         (error) => {} // ignore

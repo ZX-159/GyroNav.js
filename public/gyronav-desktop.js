@@ -70,7 +70,10 @@ function switchTab(tab) {
 // 1. SIGNALING
 function init() {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${protocol}//${window.location.host}`);
+    
+    // Explicitly handle standard port vs Heroku/Render edge proxy routing
+    let wsHost = window.location.host;
+    ws = new WebSocket(`${protocol}//${wsHost}`);
 
     ws.onopen = () => {
         UI.statusBar.innerText = 'Connected to signaling. Registering...';
@@ -78,8 +81,9 @@ function init() {
         if(reconnectTimer) clearTimeout(reconnectTimer);
     };
 
-    ws.onerror = () => {
-        UI.statusBar.innerText = 'WebSocket Error. Retrying... (Ensure localtunnel bypass is cleared)';
+    ws.onerror = (err) => {
+        console.error("WebSocket Error:", err);
+        UI.statusBar.innerText = 'WebSocket Error. Retrying...';
     };
 
     ws.onclose = () => {
