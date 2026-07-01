@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GyroNav - Spatial Web Control API</title>
+    <style>
+        :root {
+            --bg: #050505;
+            --surface: rgba(20, 20, 20, 0.6);
+            --surface-solid: #111;
+            --border: rgba(255, 255, 255, 0.08);
+            --text-primary: #ffffff;
+            --text-secondary: #a0a0a0;
+            --accent: #34C759;
+            --accent-glow: rgba(52, 199, 89, 0.2);
+        }
+
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        
+        body { margin: 0; background-color: var(--bg); color: var(--text-primary); overflow-x: hidden; }
+
+        .grid-bg {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background-image: radial-gradient(var(--border) 1px, transparent 1px);
+            background-size: 40px 40px; z-index: -1;
+            mask-image: linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0) 100%);
+            -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0) 100%);
+        }
+
+        /* Glassmorphism Navbar */
+        nav {
+            padding: 20px 40px; display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid var(--border);
+            background: rgba(5, 5, 5, 0.7); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+            position: fixed; width: 100%; top: 0; z-index: 100;
+        }
+
+        .logo { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
+        .logo::before { content: ''; display: block; width: 12px; height: 12px; background: var(--accent); border-radius: 50%; box-shadow: 0 0 15px var(--accent); }
+        
+        .nav-links { display: flex; gap: 24px; align-items: center; }
+        .nav-links a { color: var(--text-secondary); text-decoration: none; font-size: 0.9rem; font-weight: 500; transition: color 0.3s; }
+        .nav-links a:hover { color: var(--text-primary); }
+        
+        .nav-btn { background: rgba(255,255,255,0.1); border: 1px solid var(--border); padding: 8px 16px; border-radius: 20px; color: #fff !important; }
+        .nav-btn:hover { background: #fff !important; color: #000 !important; }
+
+        /* Hero Section */
+        .hero { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 90vh; text-align: center; padding: 120px 20px 60px 20px; max-width: 1000px; margin: 0 auto; overflow: hidden; }
+        .hero-content { position: relative; z-index: 10; max-width: 800px; }
+        
+        /* OGL Canvas Container */
+        #orb-container { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 800px; height: 800px; z-index: 0; pointer-events: none; }
+
+        h1 { font-size: clamp(3.5rem, 6vw, 5.5rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1.1; margin: 0 0 24px 0; text-shadow: 0 4px 20px rgba(0,0,0,0.8); }
+        p.subtitle { font-size: 1.25rem; color: var(--text-secondary); line-height: 1.6; margin: 0 auto 40px auto; max-width: 650px; text-shadow: 0 2px 10px rgba(0,0,0,0.8); background: rgba(5,5,5,0.4); padding: 10px 20px; border-radius: 20px; backdrop-filter: blur(5px); display: inline-block; }
+
+        .cta-group { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+        .btn { padding: 14px 28px; border-radius: 8px; font-size: 1rem; font-weight: 600; text-decoration: none; transition: all 0.3s ease; display: inline-flex; align-items: center; gap: 8px; }
+        .btn-primary { background: #fff; color: #000; box-shadow: 0 4px 20px rgba(255,255,255,0.2); }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(255,255,255,0.3); }
+        .btn-secondary { background: rgba(255,255,255,0.05); color: var(--text-primary); border: 1px solid var(--border); backdrop-filter: blur(10px); }
+        .btn-secondary:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); transform: translateY(-2px); }
+
+        /* Documentation & Content */
+        .content-section { max-width: 1000px; margin: 0 auto 100px auto; padding: 0 40px; }
+        .section-title { font-size: 2rem; font-weight: 700; margin-bottom: 24px; color: var(--text-primary); letter-spacing: -0.02em; }
+        .section-desc { font-size: 1.1rem; color: var(--text-secondary); line-height: 1.6; margin-bottom: 40px; }
+
+        /* Code Blocks */
+        .code-window { background: #000; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.5); margin-bottom: 40px; }
+        .code-header { background: var(--surface-solid); padding: 12px 20px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; align-items: center; font-size: 0.85rem; color: var(--text-secondary); font-family: monospace; }
+        .code-dot { width: 12px; height: 12px; border-radius: 50%; }
+        .dot-r { background: #FF5F56; } .dot-y { background: #FFBD2E; } .dot-g { background: #27C93F; }
+        .code-body { padding: 24px; overflow-x: auto; font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size: 0.95rem; line-height: 1.5; color: #e2e8f0; }
+        
+        .token-keyword { color: #ff7b72; }
+        .token-string { color: #a5d6ff; }
+        .token-function { color: #d2a8ff; }
+        .token-comment { color: #8b949e; }
+        .token-property { color: #79c0ff; }
+
+        /* Feature Grid */
+        .bento-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; margin-top: 40px; }
+        .glass-card { background: var(--surface); border: 1px solid var(--border); padding: 32px; border-radius: 16px; backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); transition: transform 0.3s ease, border-color 0.3s ease; }
+        .glass-card:hover { transform: translateY(-4px); border-color: rgba(255,255,255,0.2); box-shadow: 0 10px 40px rgba(0,0,0,0.4); }
+        .glass-card h3 { margin: 0 0 16px 0; font-size: 1.25rem; font-weight: 600; display: flex; align-items: center; gap: 12px; }
+        .glass-card p { margin: 0; color: var(--text-secondary); font-size: 1rem; line-height: 1.6; }
+
+        footer { border-top: 1px solid var(--border); padding: 40px; text-align: center; color: var(--text-secondary); font-size: 0.9rem; background: #000; }
+
+        @media (max-width: 900px) {
+            .hero { flex-direction: column; text-align: center; padding-top: 120px; }
+            .hero-visual { width: 100%; height: 300px; justify-content: center; margin-top: 40px; }
+            #orb-container { right: auto; width: 300px; height: 300px; }
+            .cta-group { justify-content: center; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="grid-bg"></div>
+
+    <nav>
+        <div class="logo">GyroNav</div>
+        <div class="nav-links">
+            <a href="#installation">Installation</a>
+            <a href="#api">API Reference</a>
+            <a href="/desktop.html" class="nav-btn">Launch Demo</a>
+        </div>
+    </nav>
+
+    <div class="hero">
+        <div id="orb-container"></div>
+        <div class="hero-content">
+            <h1>Hardware control,<br>reimagined.</h1>
+            <p class="subtitle">A stunning, open-source serverless library that turns any smartphone into an immersive, zero-latency spatial controller for your web applications.</p>
+            
+            <div class="cta-group">
+                <a href="/desktop.html" class="btn btn-primary">Open Sandbox</a>
+                <a href="/remote.html" class="btn btn-secondary">Mobile Controller</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="content-section" id="installation">
+        <h2 class="section-title">Quick Start</h2>
+        <p class="section-desc">GyroNav handles the complex WebRTC DataChannel negotiation, exponential moving average filters, and pointer acceleration curves automatically.</p>
+        
+        <div class="code-window">
+            <div class="code-header">
+                <div class="code-dot dot-r"></div><div class="code-dot dot-y"></div><div class="code-dot dot-g"></div>
+                terminal
+            </div>
+            <div class="code-body">
+<span class="token-comment"># Install via npm</span>
+<span class="token-keyword">npm</span> install gyronav
+
+<span class="token-comment"># Start the ephemeral signaling edge-server</span>
+<span class="token-keyword">node</span> server.js
+
+<span class="token-comment"># Expose securely for mobile sensor access</span>
+<span class="token-keyword">npx</span> localtunnel --port 3000
+            </div>
+        </div>
+    </div>
+
+    <div class="content-section" id="api">
+        <h2 class="section-title">Drop-in API</h2>
+        <p class="section-desc">GyroNav is completely unopinionated about your UI. It handles the WebRTC DataChannel negotiation, sensor fusion, and pointer acceleration, then provides simple event emitters for you to build your own custom interface.</p>
+
+        <div class="code-window">
+            <div class="code-header">
+                <div class="code-dot dot-r"></div><div class="code-dot dot-y"></div><div class="code-dot dot-g"></div>
+                app.js
+            </div>
+            <div class="code-body">
+<span class="token-keyword">import</span> { <span class="token-property">GyroNavDesktop</span> } <span class="token-keyword">from</span> <span class="token-string">'gyronav'</span>;
+
+<span class="token-comment">// 1. Initialize the Core Library (UI agnostic)</span>
+<span class="token-keyword">const</span> controller <span class="token-keyword">= new</span> <span class="token-function">GyroNavDesktop</span>({
+    <span class="token-property">signalingServer</span>: <span class="token-string">'wss://your-edge-server.com'</span>,
+    <span class="token-property">sensitivity</span>: <span class="token-string">25</span>,
+    <span class="token-property">deadzone</span>: <span class="token-string">0.05</span>,
+    <span class="token-property">smoothing</span>: <span class="token-string">0.5</span>
+});
+
+<span class="token-comment">// 2. Connect to the P2P network</span>
+controller.<span class="token-function">generateRoomCode</span>().<span class="token-function">then</span>(code => {
+    <span class="token-function">showCustomQRCodeUI</span>(code); <span class="token-comment">// Build your own pairing screen</span>
+});
+
+controller.<span class="token-function">on</span>(<span class="token-string">'connected'</span>, () => {
+    <span class="token-function">hideCustomQRCodeUI</span>();     <span class="token-comment">// Clean up when mobile joins</span>
+});
+
+<span class="token-comment">// 3. Listen for Pointer Acceleration mapped coordinates</span>
+controller.<span class="token-function">on</span>(<span class="token-string">'move'</span>, (dx, dy) => {
+    <span class="token-function">updateCustomVirtualCursor</span>(dx, dy);
+});
+
+<span class="token-comment">// 4. Handle Tactile hardware triggers</span>
+controller.<span class="token-function">on</span>(<span class="token-string">'click'</span>, (button, state) => {
+    <span class="token-keyword">if</span> (state === <span class="token-string">'down'</span>) <span class="token-function">triggerAction</span>(button);
+});
+            </div>
+        </div>
+    </div>
+
+    <div class="content-section">
+        <h2 class="section-title">Core Architecture</h2>
+        <div class="bento-grid">
+            <div class="glass-card">
+                <h3>⚡ Pointer Acceleration</h3>
+                <p>Reverse-engineered from professional presentation remotes. Slow movements yield 1:1 pixel precision, while fast flicks accelerate exponentially across the canvas.</p>
+            </div>
+            <div class="glass-card">
+                <h3>🌐 Serverless WebRTC</h3>
+                <p>The Node.js server exists only to broker the 6-digit handshake. Once connected, signaling is destroyed and data routes securely P2P.</p>
+            </div>
+            <div class="glass-card">
+                <h3>🎛️ Hardware Override</h3>
+                <p>Automatic peripheral arbitration. Move your physical mouse, and GyroNav instantly yields control back to the local device.</p>
+            </div>
+            <div class="glass-card">
+                <h3>📱 Tactile Feedback</h3>
+                <p>HTML5 Vibration API integration gives the mobile remote crisp, satisfying haptic clicks when interacting with the D-Pad or triggers.</p>
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        GyroNav Open Source Library &copy; 2026. Built with Serverless WebRTC and OGL.
+    </footer>
+
+    <!-- OGL WebGL Implementation -->
+    <script type="module">
+        import { Renderer, Program, Mesh, Triangle, Vec3 } from 'https://esm.sh/ogl';
+
+        const hue = 140; 
+        const hoverIntensity = 0.4;
+        const backgroundColor = '#050505';
+
+        const ctnDom = document.getElementById('orb-container');
+
+        const vert = `
+            precision highp float;
+            attribute vec2 position;
+            attribute vec2 uv;
+            varying vec2 vUv;
+            void main() {
+                vUv = uv;
+                gl_Position = vec4(position, 0.0, 1.0);
+            }
+        `;
+
+        const frag = `
+            precision highp float;
+            uniform float iTime;
+            uniform vec3 iResolution;
+            uniform float hue;
+            uniform float hover;
+            uniform float rot;
+            uniform float hoverIntensity;
+            uniform vec3 backgroundColor;
+            varying vec2 vUv;
+
+            vec3 rgb2yiq(vec3 c) {
+                float y = dot(c, vec3(0.299, 0.587, 0.114));
+                float i = dot(c, vec3(0.596, -0.274, -0.322));
+                float q = dot(c, vec3(0.211, -0.523, 0.312));
+                return vec3(y, i, q);
+            }
+
+            vec3 yiq2rgb(vec3 c) {
+                float r = c.x + 0.956 * c.y + 0.621 * c.z;
+                float g = c.x - 0.272 * c.y - 0.647 * c.z;
+                float b = c.x - 1.106 * c.y + 1.703 * c.z;
+                return vec3(r, g, b);
+            }
+
+            vec3 adjustHue(vec3 color, float hueDeg) {
+                float hueRad = hueDeg * 3.14159265 / 180.0;
+                vec3 yiq = rgb2yiq(color);
+                float cosA = cos(hueRad);
+                float sinA = sin(hueRad);
+                float i = yiq.y * cosA - yiq.z * sinA;
+                float q = yiq.y * sinA + yiq.z * cosA;
+                yiq.y = i;
+                yiq.z = q;
+                return yiq2rgb(yiq);
+            }
+
+            vec3 hash33(vec3 p3) {
+                p3 = fract(p3 * vec3(0.1031, 0.11369, 0.13787));
+                p3 += dot(p3, p3.yxz + 19.19);
+                return -1.0 + 2.0 * fract(vec3(p3.x + p3.y, p3.x + p3.z, p3.y + p3.z) * p3.zyx);
+            }
+
+            float snoise3(vec3 p) {
+                const float K1 = 0.333333333;
+                const float K2 = 0.166666667;
+                vec3 i = floor(p + (p.x + p.y + p.z) * K1);
+                vec3 d0 = p - (i - (i.x + i.y + i.z) * K2);
+                vec3 e = step(vec3(0.0), d0 - d0.yzx);
+                vec3 i1 = e * (1.0 - e.zxy);
+                vec3 i2 = 1.0 - e.zxy * (1.0 - e);
+                vec3 d1 = d0 - (i1 - K2);
+                vec3 d2 = d0 - (i2 - K1);
+                vec3 d3 = d0 - 0.5;
+                vec4 h = max(0.6 - vec4(dot(d0, d0), dot(d1, d1), dot(d2, d2), dot(d3, d3)), 0.0);
+                vec4 n = h * h * h * h * vec4(
+                    dot(d0, hash33(i)),
+                    dot(d1, hash33(i + i1)),
+                    dot(d2, hash33(i + i2)),
+                    dot(d3, hash33(i + 1.0))
+                );
+                return dot(vec4(31.316), n);
+            }
+
+            vec4 extractAlpha(vec3 colorIn) {
+                float a = max(max(colorIn.r, colorIn.g), colorIn.b);
+                return vec4(colorIn.rgb / (a + 1e-5), a);
+            }
+
+            const vec3 baseColor1 = vec3(0.20, 0.78, 0.35); // Greens for GyroNav
+            const vec3 baseColor2 = vec3(0.0, 0.95, 0.99);
+            const vec3 baseColor3 = vec3(0.06, 0.08, 0.60);
+            
+            const float innerRadius = 0.6;
+            const float noiseScale = 0.65;
+
+            float light1(float intensity, float attenuation, float dist) {
+                return intensity / (1.0 + dist * attenuation);
+            }
+            float light2(float intensity, float attenuation, float dist) {
+                return intensity / (1.0 + dist * dist * attenuation);
+            }
+
+            vec4 draw(vec2 uv) {
+                vec3 color1 = adjustHue(baseColor1, hue);
+                vec3 color2 = adjustHue(baseColor2, hue);
+                vec3 color3 = adjustHue(baseColor3, hue);
+                
+                float ang = atan(uv.y, uv.x);
+                float len = length(uv);
+                float invLen = len > 0.0 ? 1.0 / len : 0.0;
+                float bgLuminance = dot(backgroundColor, vec3(0.299, 0.587, 0.114));
+                
+                float n0 = snoise3(vec3(uv * noiseScale, iTime * 0.5)) * 0.5 + 0.5;
+                float r0 = mix(mix(innerRadius, 1.0, 0.4), mix(innerRadius, 1.0, 0.6), n0);
+                float d0 = distance(uv, (r0 * invLen) * uv);
+                float v0 = light1(1.0, 10.0, d0);
+                v0 *= smoothstep(r0 * 1.05, r0, len);
+                float innerFade = smoothstep(r0 * 0.8, r0 * 0.95, len);
+                v0 *= mix(innerFade, 1.0, bgLuminance * 0.7);
+                float cl = cos(ang + iTime * 2.0) * 0.5 + 0.5;
+                
+                float a = iTime * -1.0;
+                vec2 pos = vec2(cos(a), sin(a)) * r0;
+                float d = distance(uv, pos);
+                float v1 = light2(1.5, 5.0, d);
+                v1 *= light1(1.0, 50.0, d0);
+                
+                float v2 = smoothstep(1.0, mix(innerRadius, 1.0, n0 * 0.5), len);
+                float v3 = smoothstep(innerRadius, mix(innerRadius, 1.0, 0.5), len);
+                
+                vec3 colBase = mix(color1, color2, cl);
+                float fadeAmount = mix(1.0, 0.1, bgLuminance);
+                
+                vec3 darkCol = mix(color3, colBase, v0);
+                darkCol = (darkCol + v1) * v2 * v3;
+                darkCol = clamp(darkCol, 0.0, 1.0);
+                
+                vec3 lightCol = (colBase + v1) * mix(1.0, v2 * v3, fadeAmount);
+                lightCol = mix(backgroundColor, lightCol, v0);
+                lightCol = clamp(lightCol, 0.0, 1.0);
+                
+                vec3 finalCol = mix(darkCol, lightCol, bgLuminance);
+                return extractAlpha(finalCol);
+            }
+
+            vec4 mainImage(vec2 fragCoord) {
+                vec2 center = iResolution.xy * 0.5;
+                float size = min(iResolution.x, iResolution.y);
+                vec2 uv = (fragCoord - center) / size * 2.0;
+                
+                float angle = rot;
+                float s = sin(angle);
+                float c = cos(angle);
+                uv = vec2(c * uv.x - s * uv.y, s * uv.x + c * uv.y);
+                
+                uv.x += hover * hoverIntensity * 0.1 * sin(uv.y * 10.0 + iTime);
+                uv.y += hover * hoverIntensity * 0.1 * sin(uv.x * 10.0 + iTime);
+                
+                return draw(uv);
+            }
+
+            void main() {
+                vec2 fragCoord = vUv * iResolution.xy;
+                vec4 col = mainImage(fragCoord);
+                gl_FragColor = vec4(col.rgb * col.a, col.a);
+            }
+        `;
+
+        function hexToVec3(color) {
+            const r = parseInt(color.slice(1, 3), 16) / 255;
+            const g = parseInt(color.slice(3, 5), 16) / 255;
+            const b = parseInt(color.slice(5, 7), 16) / 255;
+            return new Vec3(r, g, b);
+        }
+
+        const renderer = new Renderer({ alpha: true, premultipliedAlpha: false });
+        const gl = renderer.gl;
+        gl.clearColor(0, 0, 0, 0);
+        ctnDom.appendChild(gl.canvas);
+
+        const geometry = new Triangle(gl);
+        const program = new Program(gl, {
+            vertex: vert,
+            fragment: frag,
+            uniforms: {
+                iTime: { value: 0 },
+                iResolution: { value: new Vec3(gl.canvas.width, gl.canvas.height, gl.canvas.width / gl.canvas.height) },
+                hue: { value: hue },
+                hover: { value: 0 },
+                rot: { value: 0 },
+                hoverIntensity: { value: hoverIntensity },
+                backgroundColor: { value: hexToVec3(backgroundColor) }
+            }
+        });
+
+        const mesh = new Mesh(gl, { geometry, program });
+
+        function resize() {
+            if (!ctnDom) return;
+            const dpr = window.devicePixelRatio || 1;
+            const width = ctnDom.clientWidth;
+            const height = ctnDom.clientHeight;
+            renderer.setSize(width * dpr, height * dpr);
+            gl.canvas.style.width = width + 'px';
+            gl.canvas.style.height = height + 'px';
+            program.uniforms.iResolution.value.set(gl.canvas.width, gl.canvas.height, gl.canvas.width / gl.canvas.height);
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        let targetHover = 0;
+        let lastTime = 0;
+        let currentRot = 0;
+        const rotationSpeed = 0.3;
+
+        const handleMouseMove = (e) => {
+            const x = e.clientX;
+            const y = e.clientY;
+            const size = 800; // Fixed size of our orb container
+            // Calculate UV relative to the center of the screen
+            const uvX = ((x - window.innerWidth / 2) / size) * 2.0;
+            const uvY = ((y - window.innerHeight / 2) / size) * 2.0;
+
+            if (Math.sqrt(uvX * uvX + uvY * uvY) < 0.8) targetHover = 1;
+            else targetHover = 0;
+        };
+
+        window.addEventListener('mousemove', handleMouseMove);
+        window.addEventListener('mouseleave', () => targetHover = 0);
+
+        const update = (t) => {
+            requestAnimationFrame(update);
+            const dt = (t - lastTime) * 0.001;
+            lastTime = t;
+
+            program.uniforms.iTime.value = t * 0.001;
+            program.uniforms.hover.value += (targetHover - program.uniforms.hover.value) * 0.1;
+
+            if (targetHover > 0.5) currentRot += dt * rotationSpeed;
+            program.uniforms.rot.value = currentRot;
+
+            renderer.render({ scene: mesh });
+        };
+        requestAnimationFrame(update);
+    </script>
+</body>
+</html>
