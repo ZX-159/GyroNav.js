@@ -4,6 +4,8 @@ GyroNav.js is a lightweight, framework-agnostic, and unopinionated Serverless We
 
 It handles the complex math behind Exponential Moving Average (EMA) low-pass filtering, Logitech-style Pointer Acceleration, and Peer-to-Peer DataChannel negotiation, leaving you entirely in control of how your UI looks and feels.
 
+Try demo at: https://gyronav-signaling.onrender.com/
+
 ---
 
 ## ⚡ Core Features
